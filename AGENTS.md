@@ -378,6 +378,12 @@ workflow and the published URL.
 - **FFA-108** — Week completeness — DONE — a week is final only once every
   scheduled NFL game has a score (`completed_nfl_weeks`).
 
+- **FFA-119** — Flex diamonds — DONE — `players/flex_diamonds.py`,
+  `scripts/find_flex_diamonds.py`, backtest in
+  `scripts/backtest_flex_diamonds.py`. Ranks free-agent RB/WR/TE by role
+  growth (xFP gap, snap-share change); evidence and weights in
+  `docs/dashboard.md`. Shown on the Season tab, below the waiver board.
+
 Known follow-ups, none blocking:
 
 - `DEFAULT_DVP_SHRINKAGE_GAMES` (FFA-099) is a documented prior, not a

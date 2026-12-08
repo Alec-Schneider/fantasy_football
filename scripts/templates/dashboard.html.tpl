@@ -904,6 +904,14 @@
     gap: 18px 30px;
   }
 
+  .fineprint {
+    margin: 10px 0 0;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--muted);
+    max-width: 70ch;
+  }
+
   .note h4 {
     margin: 0 0 5px;
     font-family: var(--mono);
@@ -1033,6 +1041,12 @@
     <h3>Waiver board <span class="sub">free agents by projected rest-of-season value</span></h3>
     <div class="chips" id="wpos" role="group" aria-label="Position"></div>
     <div class="panel scroll"><table id="waivers"></table></div>
+  </section>
+
+  <section id="diamonds-section">
+    <h3>Flex diamonds <span class="sub">free agents whose role is growing, ranked by usage rather than points</span></h3>
+    <div class="panel scroll"><table id="diamonds"></table></div>
+    <p class="fineprint" id="diamonds-note"></p>
   </section>
 
   <div class="notes" id="notes"></div>
@@ -1588,6 +1602,44 @@
       tr.appendChild(td);
       tb.appendChild(tr);
     }
+  }
+
+  function renderDiamonds(lg) {
+    var rows = lg.diamonds || [];
+    var sec = document.getElementById("diamonds-section");
+    sec.hidden = !rows.length;
+    if (!rows.length) { return; }
+    var cols = [
+      { t: "#" }, { t: "Player", cls: "l" }, { t: "Pos" }, { t: "NFL" },
+      { t: "Proj/g" }, { t: "Pts/g" }, { t: "xFP/g" }, { t: "Gap" },
+      { t: "Snap before" }, { t: "Snap last 3" }, { t: "xFP before" }, { t: "xFP last 3" },
+      { t: "Teammate xFP out" }
+    ];
+    table(document.getElementById("diamonds"), cols, rows, function (r, i) {
+      var tr = el("tr");
+      tr.appendChild(el("td", "rk", i + 1));
+      var nm = el("td", "l");
+      nm.appendChild(document.createTextNode(playerName(r)));
+      addPill(nm, injuryPill(r));
+      tr.appendChild(nm);
+      tr.appendChild(el("td", null, r.position));
+      tr.appendChild(el("td", null, r.team || "—"));
+      tr.appendChild(el("td", null, num(r.projected_ppg, 1)));
+      tr.appendChild(el("td", null, num(r.ppg_to_date, 1)));
+      tr.appendChild(el("td", null, num(r.xfp_per_game, 1)));
+      tr.appendChild(el("td", (r.regression_gap || 0) >= 0 ? "pos" : "neg", signed(r.regression_gap, 1)));
+      tr.appendChild(el("td", null, pct(r.snap_before)));
+      tr.appendChild(el("td", null, pct(r.snap_recent)));
+      tr.appendChild(el("td", null, num(r.xfp_before, 1)));
+      tr.appendChild(el("td", null, num(r.xfp_recent, 1)));
+      tr.appendChild(el("td", null, (r.vacated_xfp || 0) > 0 ? num(r.vacated_xfp, 1) : "—"));
+      return tr;
+    });
+    document.getElementById("diamonds-note").textContent =
+      "Gap is expected points per game minus actual: positive means he has scored less than his workload predicts. " +
+      "Ranked by gap, snap-share growth, expected-points growth and value over replacement. " +
+      "In a 2022–2025 backtest the gap and snap growth predicted next-3-week points beyond points to date; " +
+      "teammates being out only helped where the player's own snaps were rising.";
   }
 
   function renderNotes(lg) {
@@ -2151,6 +2203,7 @@
     renderLineup(lg);
     renderMoves(lg);
     renderWaivers(lg);
+    renderDiamonds(lg);
     renderNotes(lg);
     try { renderMatchup(lg); } catch (e) {
       var mxh = document.getElementById("panel-matchup");

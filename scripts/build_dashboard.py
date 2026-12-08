@@ -190,12 +190,17 @@ from fantasy_analyzer.matchups.pairing import pair_season_matchups
 from fantasy_analyzer.matchups.season_matchups import build_season_matchup_df
 from fantasy_analyzer.players.availability import (
     LONG_TERM_INJURY_STATUSES,
+    UNAVAILABLE_INJURY_STATUSES,
     add_availability,
     normalize_injury_status,
 )
 from fantasy_analyzer.players.crosswalk import (
     build_robust_id_crosswalk,
     extend_crosswalk_with_name_matches,
+)
+from fantasy_analyzer.players.flex_diamonds import (
+    compute_usage_signals,
+    find_flex_diamonds,
 )
 from fantasy_analyzer.players.free_agents import (
     FREE_AGENT_POOL_COLUMNS,
@@ -333,6 +338,7 @@ VALUATION_COLUMNS = [
     "overall_rank",
     "position_rank",
     "player_id",
+    "gsis_id",
     "full_name",
     "position",
     "team",
@@ -1615,6 +1621,44 @@ def _build_comparison(
     }
 
 
+#: Columns of a diamond row on the page (FFA-119).
+DIAMOND_COLUMNS = [
+    "diamond_rank", "player_id", "full_name", "position", "team", "projected_ppg",
+    "ppg_to_date", "xfp_per_game", "regression_gap", "snap_before", "snap_recent",
+    "xfp_before", "xfp_recent", "vacated_xfp", "injury_status",
+]
+
+
+def _build_diamonds(
+    valuation: pd.DataFrame,
+    usage: Optional[pd.DataFrame],
+    season: int,
+    top: int = 10,
+) -> list[dict]:
+    """Top free-agent flex candidates by role growth (``flex_diamonds``).
+
+    Empty when there is no usage frame or no usage this season yet.
+    """
+    if usage is None or valuation.empty or "gsis_id" not in valuation.columns:
+        return []
+    current = usage[usage["season"] == season]
+    if current.empty:
+        return []
+    out_now = valuation.loc[
+        valuation["injury_status"].map(normalize_injury_status).isin(
+            UNAVAILABLE_INJURY_STATUSES
+        ),
+        "gsis_id",
+    ].dropna()
+    signals = compute_usage_signals(
+        usage, season, int(current["week"].max()), unavailable_gsis=out_now
+    )
+    found = find_flex_diamonds(valuation, signals, top=top)
+    if found.empty:
+        return []
+    return _records(found, [c for c in DIAMOND_COLUMNS if c in found.columns])
+
+
 def _load_usage_inputs(
     season: int,
 ) -> tuple[Optional[UsageModelParameters], Optional[pd.DataFrame]]:
@@ -2034,6 +2078,7 @@ def build_bundle(
                     "players": len(valuation),
                     "rostered": rostered_count,
                 },
+                "diamonds": _build_diamonds(valuation, usage, season),
                 "lineup": lineup,
                 "matchup": matchup,
             }

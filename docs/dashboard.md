@@ -331,3 +331,28 @@ records the locked teams (`lineup.locked_teams`) so this can be checked.
   `projected_ppg`. It will mean more in November.
 - **Injury data is only as fresh as the Sleeper catalog.** Step 1 is not
   optional.
+
+## Flex diamonds (FFA-119)
+
+`scripts/find_flex_diamonds.py` ranks free-agent RB/WR/TE by **role growth**
+rather than points, for the late-season case where injuries have moved
+workloads faster than box scores show. Run it after `build_dashboard.py`; it
+reads the valuation CSVs and writes `diamonds/<slug>_week<N>.csv`.
+
+Signals and gates are defined in `players/flex_diamonds.py`. The evidence is
+`scripts/backtest_flex_diamonds.py` (2022-2025, cutoffs 8/10/12, target =
+next-3-week points minus points-to-date, flex-viable players):
+
+| signal | Spearman | top quintile vs rest (ppg) |
+| --- | --- | --- |
+| regression gap (xFP/g minus points/g) | +0.20 | +1.03 vs -0.51 |
+| snap-share change, last 3 vs earlier | +0.12 | +0.79 vs -0.46 |
+| xFP change, last 3 vs earlier | +0.09 | +0.23 vs -0.32 |
+| teammates' vacated xFP (raw) | 0.00 | -0.15 vs -0.21 |
+
+Raw "a teammate left" does not predict anything. It only helps where the
+player's own snaps are rising (+0.35 ppg against -0.31), so the score uses
+that gated form, at a small weight. The score weights are an assumption
+informed by these numbers, not a fit; they rank candidates and do not
+estimate points. `ppg_above_replacement` is in the score but is not part of
+the backtest.
