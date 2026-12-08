@@ -36,7 +36,7 @@ class NflverseScheduleClient:
     #: why this is one file rather than one per season.
     GAMES_URL = (
         "https://github.com/nflverse/nflverse-data/releases/download/"
-        "schedules/games.csv"
+        "schedules/games.csv.gz"
     )
 
     def __init__(self, timeout: int = 60):
@@ -73,4 +73,4 @@ class NflverseScheduleClient:
         if response.status_code == 404:
             return pd.DataFrame()
         response.raise_for_status()
-        return pd.read_csv(io.BytesIO(response.content))
+        return pd.read_csv(io.BytesIO(response.content), compression="gzip")

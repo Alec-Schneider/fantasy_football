@@ -7,6 +7,7 @@ mocked with requests_mock against a sanitized fixture CSV. Mirrors
 
 from __future__ import annotations
 
+import gzip
 from pathlib import Path
 
 import pandas as pd
@@ -35,7 +36,7 @@ def test_refresh_games_cache_writes_table_to_disk(
     client = NflverseScheduleClient()
 
     with requests_mock_lib.Mocker() as m:
-        _mock_url(m, content=nflverse_games_fixture_path.read_bytes())
+        _mock_url(m, content=gzip.compress(nflverse_games_fixture_path.read_bytes()))
         result = refresh_games_cache(client, cache_dir)
 
     cache_path = cache_dir / "games.csv"
@@ -81,7 +82,7 @@ def test_get_games_cached_refreshes_when_no_cache_present(
     client = NflverseScheduleClient()
 
     with requests_mock_lib.Mocker() as m:
-        _mock_url(m, content=nflverse_games_fixture_path.read_bytes())
+        _mock_url(m, content=gzip.compress(nflverse_games_fixture_path.read_bytes()))
         result = get_games_cached(client, tmp_path)
 
     assert len(result) == 6
@@ -96,7 +97,7 @@ def test_get_games_cached_force_refresh_ignores_existing_cache(
     client = NflverseScheduleClient()
 
     with requests_mock_lib.Mocker() as m:
-        _mock_url(m, content=nflverse_games_fixture_path.read_bytes())
+        _mock_url(m, content=gzip.compress(nflverse_games_fixture_path.read_bytes()))
         result = get_games_cached(client, tmp_path, force_refresh=True)
 
         assert m.called

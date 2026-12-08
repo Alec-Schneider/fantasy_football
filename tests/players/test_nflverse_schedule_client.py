@@ -7,6 +7,7 @@ mocked with requests_mock against a sanitized fixture CSV. Mirrors
 
 from __future__ import annotations
 
+import gzip
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,7 @@ def test_download_games_returns_a_dataframe(
     with requests_mock_lib.Mocker() as m:
         m.get(
             NflverseScheduleClient.GAMES_URL,
-            content=nflverse_games_fixture_path.read_bytes(),
+            content=gzip.compress(nflverse_games_fixture_path.read_bytes()),
         )
         result = client.download_games()
 
