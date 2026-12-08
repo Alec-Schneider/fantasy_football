@@ -213,7 +213,7 @@ def test_provider_weekly_stats_matches_pure_function(
         )
         m.get(
             NflverseScheduleClient.GAMES_URL,
-            content=nflverse_games_fixture_path.read_bytes(),
+            content=gzip.compress(nflverse_games_fixture_path.read_bytes()),
         )
         result = provider.weekly_stats(season=2025, week=1)
 

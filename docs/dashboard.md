@@ -115,16 +115,89 @@ stays stable.
 
 ## What the page shows
 
-The page is split by a real distinction, not by visual convenience:
+The page has two tabs, and both are driven by the same league switcher.
+The page remembers which tab you last opened.
+
+**Matchup** is the default tab. It shows the week about to be played (the
+same week as the lineup call) from the point of view of your head-to-head
+matchup. See "The Matchup tab" below.
+
+**Season** is split by a real distinction, not by visual convenience:
 
 - **Week N — what happened.** Scoreboard, recap, standings and power
   rankings, all recomputed for whichever week is selected. Standings come
   from `build_standings_through_week` (FFA-102), so an earlier week shows
   that week's table rather than today's.
 - **Week N+1 — what to do.** The waiver board and the lineup call. These
-  are always for the week about to be played; they do not follow the week
-  picker, because there is no useful sense in which you can set last week's
-  lineup.
+  are always for the week about to be played. They do not follow the week
+  picker, because there is no useful sense in which you can set last
+  week's lineup.
+
+## The Matchup tab
+
+Epic 11 (FFA-113–118). The design and the bundle contract are in
+`docs/matchup_tab.md`.
+
+The tab is meant to be read at both refresh points. Before kickoff it is a
+preview. After the mid-week rebuild it shows the score so far plus a
+projection for everyone yet to play.
+
+- **Scoreboard.** Both teams' live Sleeper scores, their projected finals,
+  how many starters each has still to play, and the win probability.
+- **Lineups, head to head.** The lineup *actually set in Sleeper* for each
+  side, slot by slot. Each row shows the NFL matchup, kickoff time or
+  Live/Final/Bye, injury, projection and actual points. Rows are tinted by
+  the projected edge.
+- **Positional edge.** Projected points, you minus the opponent, per slot
+  group.
+- **Alerts.** Out, IR or bye starters, empty slots and unprojected
+  starters on either side. Also the gap between your set lineup and the
+  recommended one, and how much your opponent is leaving on their bench.
+- **Season comparison.** Through the last completed week: record, rank,
+  PF/PA, PPG, last-3 PPG, high and low, weekly SD, all-play and power rank
+  (`analytics/matchup_preview.py`). Also each team's started points per
+  game by position with league rank, scored by Sleeper itself
+  (`build_sleeper_scored_player_weeks`), and this season's head-to-head
+  meetings.
+- **Benches**, collapsed.
+
+**How the projected final is built** (`players/matchup_projection.py`).
+It is the sum over a side's starters of their expected points:
+
+- A player whose NFL game has kicked off counts his live Sleeper points.
+- An available player yet to play counts his projection.
+- An empty slot, or an unavailable or unprojected starter, counts zero.
+
+The projection is the `lineup_ppg` column the lineup call solves on, so
+the two tabs never disagree about a player.
+
+A game in progress is scored at its live points. That understates the
+game, since its remaining minutes are not projected. The two scheduled
+refreshes never land mid-game.
+
+"Players to play" counts the starters still carrying a projection, and
+those are the starters the win probability's variance comes from.
+
+Each side's **optimal total** is the lineup solver run over that roster
+with locks and availability applied. For you it is the Season tab's
+recommended lineup. For the opponent it is how many points they are
+leaving on the bench.
+
+**Win probability** (FFA-114, `docs/win-probability.md`). Each team's
+final score is modelled as normal. Its mean is the projected final, and
+its variance sums a fitted per-player single-week variance over the
+starters still to play. Measured on 203 games from the three leagues'
+2025 seasons, it beats a coin flip (Brier 0.234 vs 0.250, log loss 0.659
+vs 0.693), and the favorite won 63.5% of the time. That is a real but
+modest edge. Read 60% as "slight favorite", not as a lock.
+
+The parameters come from `scripts/fit_win_probability.py`, saved as
+`.cache/nflverse/win_probability_parameters.json`. Fitting is a one-off,
+not part of the weekly refresh. Rerun it only if the projection pipeline
+changes. The build prints `win probability: calibrated, ...`. If the file
+is missing or uncalibrated, it says so, and the page shows only the
+projected margin. Week 1 never shows a probability either, because the
+calibration starts at week 2.
 
 ## Who is valued, and by which model
 
@@ -213,6 +286,22 @@ A kicker or defense move is also scored as a **swap for the one you
 roster**, not against your cheapest bench player — a kicker is only ever
 added to replace a kicker.
 
+## Playoff weeks
+
+Once a league's upcoming week is past its regular season, the build reads
+Sleeper's winners bracket as well as the weekly pairing:
+
+- **First-round bye.** Sleeper's `/matchups/<week>` can still pair a bye
+  team with someone (in Zipline's week 14, 2026, the top seed was paired
+  with a team outside the winners bracket). A team seeded straight into
+  round 2 is shown as "Playoff bye", with no matchup or win probability.
+- **Moves** are scored through the championship week, from the bracket's
+  rounds and the league's `playoff_round_type` (a two-week final counts as
+  two weeks). The bye week itself is still included in that range.
+
+Until then the moves still stop at the last regular-season week, so in that
+week they cover one week only and ignore playoff value.
+
 ## Refreshing mid-week: game locks
 
 Rebuilding between Thursday night and Monday night is supported, and is
@@ -258,3 +347,28 @@ records the locked teams (`lineup.locked_teams`) so this can be checked.
   `projected_ppg`. It will mean more in November.
 - **Injury data is only as fresh as the Sleeper catalog.** Step 1 is not
   optional.
+
+## Flex diamonds (FFA-119)
+
+`scripts/find_flex_diamonds.py` ranks free-agent RB/WR/TE by **role growth**
+rather than points, for the late-season case where injuries have moved
+workloads faster than box scores show. Run it after `build_dashboard.py`; it
+reads the valuation CSVs and writes `diamonds/<slug>_week<N>.csv`.
+
+Signals and gates are defined in `players/flex_diamonds.py`. The evidence is
+`scripts/backtest_flex_diamonds.py` (2022-2025, cutoffs 8/10/12, target =
+next-3-week points minus points-to-date, flex-viable players):
+
+| signal | Spearman | top quintile vs rest (ppg) |
+| --- | --- | --- |
+| regression gap (xFP/g minus points/g) | +0.20 | +1.03 vs -0.51 |
+| snap-share change, last 3 vs earlier | +0.12 | +0.79 vs -0.46 |
+| xFP change, last 3 vs earlier | +0.09 | +0.23 vs -0.32 |
+| teammates' vacated xFP (raw) | 0.00 | -0.15 vs -0.21 |
+
+Raw "a teammate left" does not predict anything. It only helps where the
+player's own snaps are rising (+0.35 ppg against -0.31), so the score uses
+that gated form, at a small weight. The score weights are an assumption
+informed by these numbers, not a fit; they rank candidates and do not
+estimate points. `ppg_above_replacement` is in the score but is not part of
+the backtest.

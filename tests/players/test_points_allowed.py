@@ -9,6 +9,7 @@ nflverse-data release.
 
 from __future__ import annotations
 
+import gzip
 from pathlib import Path
 
 import pandas as pd
@@ -109,7 +110,7 @@ def test_provider_points_allowed_returns_the_requested_week(
     provider = NflverseScheduleProvider(cache_dir=tmp_path)
 
     with requests_mock_lib.Mocker() as m:
-        _mock_url(m, content=nflverse_games_fixture_path.read_bytes())
+        _mock_url(m, content=gzip.compress(nflverse_games_fixture_path.read_bytes()))
         result = provider.points_allowed(season=2025, week=1)
 
     assert list(result.columns) == ["team", "points_allowed"]
@@ -123,7 +124,7 @@ def test_provider_downloads_once_and_reuses_in_memory_across_calls(
     provider = NflverseScheduleProvider(cache_dir=tmp_path)
 
     with requests_mock_lib.Mocker() as m:
-        _mock_url(m, content=nflverse_games_fixture_path.read_bytes())
+        _mock_url(m, content=gzip.compress(nflverse_games_fixture_path.read_bytes()))
         provider.points_allowed(season=2025, week=1)
         provider.points_allowed(season=2025, week=2)
         provider.points_allowed(season=2024, week=1)
@@ -137,7 +138,7 @@ def test_provider_returns_empty_for_a_week_with_no_games(
     provider = NflverseScheduleProvider(cache_dir=tmp_path)
 
     with requests_mock_lib.Mocker() as m:
-        _mock_url(m, content=nflverse_games_fixture_path.read_bytes())
+        _mock_url(m, content=gzip.compress(nflverse_games_fixture_path.read_bytes()))
         result = provider.points_allowed(season=2025, week=99)
 
     assert result.empty
