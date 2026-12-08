@@ -1093,3 +1093,60 @@ def test_matchup_carries_win_probability_when_calibrated() -> None:
     )
     assert result["win_probability"]["me"] == pytest.approx(0.5)
     assert result["win_probability"]["me_sd"] == pytest.approx(math.sqrt(50.0))
+
+
+# --------------------------------------------------------------------------
+# Playoff bye and championship week
+# --------------------------------------------------------------------------
+
+#: Six-team bracket: rosters 4 and 6 are seeded straight into round 2.
+SIX_TEAM_BRACKET = [
+    {"r": 1, "m": 1, "t1": 10, "t2": 3},
+    {"r": 1, "m": 2, "t1": 8, "t2": 7},
+    {"r": 2, "m": 3, "t1": 4, "t2": None, "t2_from": {"w": 1}},
+    {"r": 2, "m": 4, "t1": 6, "t2": None, "t2_from": {"w": 2}},
+    {"r": 3, "m": 6, "t1": None, "t2": None, "p": 1},
+]
+
+
+@pytest.mark.parametrize(
+    ("roster_id", "week", "round_type", "expected"),
+    [
+        (4, 14, 0, True),
+        (10, 14, 0, False),  # plays in round 1
+        (5, 14, 0, False),  # missed the playoffs
+        (None, 14, 0, False),
+        (4, 13, 0, False),  # regular season
+        (4, 15, 0, False),  # round 2
+        (4, 15, 2, True),  # two-week rounds: still round 1
+    ],
+)
+def test_first_round_bye_comes_from_the_bracket(
+    roster_id, week, round_type, expected
+) -> None:
+    assert (
+        build_dashboard._has_first_round_bye(
+            SIX_TEAM_BRACKET, roster_id, week, 14, round_type
+        )
+        is expected
+    )
+
+
+def test_round_one_winner_backfilled_into_round_two_had_no_bye() -> None:
+    bracket = [dict(match) for match in SIX_TEAM_BRACKET]
+    bracket[2]["t2"] = 10
+    assert not build_dashboard._has_first_round_bye(bracket, 10, 14, 14)
+
+
+def test_no_bracket_means_no_bye() -> None:
+    assert not build_dashboard._has_first_round_bye(None, 4, 14, 14)
+    assert not build_dashboard._has_first_round_bye(SIX_TEAM_BRACKET, 4, 14, None)
+
+
+def test_championship_week_by_round_type() -> None:
+    """Three rounds from week 14: 14-16, 14-17 (two-week final), 14-19."""
+    week = build_dashboard._championship_week
+    assert week(SIX_TEAM_BRACKET, 14, 0) == 16
+    assert week(SIX_TEAM_BRACKET, 14, 1) == 17
+    assert week(SIX_TEAM_BRACKET, 14, 2) == 19
+    assert week(None, 14) == 14

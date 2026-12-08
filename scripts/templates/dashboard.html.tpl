@@ -1231,6 +1231,8 @@
         ? num(up.points, 1) + "–" + num(up.opponent_points, 1) + " so far"
         : null;
       box.appendChild(stat("Week " + up.week + " vs", up.opponent, live));
+    } else if (up && up.playoff_bye) {
+      box.appendChild(stat("Week " + up.week, "Playoff bye"));
     }
   }
 
@@ -1488,7 +1490,7 @@
     }).slice(0, 8);
 
     if (!moves.length) {
-      host.appendChild(el("div", "empty", "No free agent improves this lineup over the rest of the regular season. Stand pat."));
+      host.appendChild(el("div", "empty", "No free agent improves this lineup over the weeks scored. Stand pat."));
       return;
     }
 
@@ -2106,6 +2108,8 @@
       var box = el("div", "panel");
       var reason = !("matchup" in lg)
         ? "This bundle was built without matchup data. Rebuild the dashboard to add it."
+        : lg.upcoming_matchup && lg.upcoming_matchup.playoff_bye
+        ? "You have a first-round playoff bye. Your opponent is set once this week's games are final."
         : lg.upcoming_matchup
         ? "The matchup data for this week is unavailable."
         : "No opponent was found for your roster: a bye week, or the schedule is not posted yet.";

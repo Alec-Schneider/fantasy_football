@@ -286,6 +286,22 @@ A kicker or defense move is also scored as a **swap for the one you
 roster**, not against your cheapest bench player — a kicker is only ever
 added to replace a kicker.
 
+## Playoff weeks
+
+Once a league's upcoming week is past its regular season, the build reads
+Sleeper's winners bracket as well as the weekly pairing:
+
+- **First-round bye.** Sleeper's `/matchups/<week>` can still pair a bye
+  team with someone (in Zipline's week 14, 2026, the top seed was paired
+  with a team outside the winners bracket). A team seeded straight into
+  round 2 is shown as "Playoff bye", with no matchup or win probability.
+- **Moves** are scored through the championship week, from the bracket's
+  rounds and the league's `playoff_round_type` (a two-week final counts as
+  two weeks). The bye week itself is still included in that range.
+
+Until then the moves still stop at the last regular-season week, so in that
+week they cover one week only and ignore playoff value.
+
 ## Refreshing mid-week: game locks
 
 Rebuilding between Thursday night and Monday night is supported, and is

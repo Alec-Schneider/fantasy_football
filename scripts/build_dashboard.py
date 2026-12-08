@@ -497,6 +497,52 @@ def _upcoming_matchup(
     }
 
 
+def _has_first_round_bye(
+    winners_bracket: Optional[list[dict]],
+    roster_id: Optional[int],
+    week: int,
+    playoff_week_start: Optional[int],
+    round_type: int = 0,
+) -> bool:
+    """Whether ``roster_id`` sits out ``week`` on a first-round playoff bye.
+
+    Sleeper's ``/matchups/<week>`` payload can still pair a bye team with
+    someone in a playoff week (the leftover regular-season schedule), so the
+    bracket decides. A bye team is seeded straight into round 2: it appears
+    as ``t1``/``t2`` there and nowhere in round 1. ``round_type`` is the
+    league's ``playoff_round_type``; 2 means every round lasts two weeks.
+    False outside round 1, before the playoffs, and with no bracket.
+    """
+    if roster_id is None or playoff_week_start is None:
+        return False
+    round_one_weeks = 2 if round_type == 2 else 1
+    if not playoff_week_start <= week < playoff_week_start + round_one_weeks:
+        return False
+    seeded: dict[int, set] = {1: set(), 2: set()}
+    for match in winners_bracket or []:
+        if match.get("r") in seeded:
+            seeded[match["r"]].update({match.get("t1"), match.get("t2")})
+    return roster_id in seeded[2] and roster_id not in seeded[1]
+
+
+def _championship_week(
+    winners_bracket: Optional[list[dict]],
+    playoff_week_start: int,
+    round_type: int = 0,
+) -> int:
+    """The last playoff week, from the bracket's rounds and the round length.
+
+    ``round_type`` is Sleeper's ``playoff_round_type``: 0 is one week per
+    round, 1 adds a second week to the championship round, 2 is two weeks
+    per round. With no bracket it falls back to ``playoff_week_start``.
+    """
+    rounds = max((match.get("r") or 0 for match in winners_bracket or []), default=0)
+    if not rounds:
+        return playoff_week_start
+    weeks = rounds * 2 if round_type == 2 else rounds + (1 if round_type == 1 else 0)
+    return playoff_week_start + weeks - 1
+
+
 def _live_player_points(
     raw: list[dict], my_roster_id: Optional[int]
 ) -> dict[str, float]:
@@ -1842,6 +1888,32 @@ def build_bundle(
             upcoming_raw, upcoming, my_roster_id, snapshot.teams_df
         )
 
+        # In the playoffs the bracket, not the weekly pairing, says who plays,
+        # and the moves are scored through the championship.
+        moves_end_week = season_end_week
+        if boundaries.playoff_week_start and upcoming > season_end_week:
+            bracket = client.get_winners_bracket(league_id)
+            settings = client.get_league(league_id).get("settings") or {}
+            round_type = settings.get("playoff_round_type") or 0
+            start = boundaries.playoff_week_start
+            moves_end_week = _championship_week(bracket, start, round_type)
+            if _has_first_round_bye(
+                bracket, my_roster_id, upcoming, start, round_type
+            ):
+                print(f"[{slug}]   week {upcoming}: first-round playoff bye", flush=True)
+                upcoming_matchup = {
+                    "week": upcoming,
+                    "opponent_roster_id": None,
+                    "opponent": None,
+                    "playoff_bye": True,
+                }
+                upcoming_raw = [
+                    {**row, "matchup_id": None}
+                    if row.get("roster_id") == my_roster_id
+                    else row
+                    for row in upcoming_raw
+                ]
+
         # Teams whose game this week has already kicked off (a Thursday
         # night game, say): Sleeper has locked their players.
         locked_teams = (
@@ -1921,7 +1993,7 @@ def build_bundle(
                 catalog,
                 byes,
                 upcoming,
-                season_end_week,
+                moves_end_week,
                 locked_teams=locked_teams,
                 live_points=_live_player_points(upcoming_raw, my_roster_id),
             )
@@ -1944,7 +2016,7 @@ def build_bundle(
                 catalog,
                 byes,
                 upcoming,
-                season_end_week,
+                moves_end_week,
                 locked_teams=locked_teams,
                 live_points=_live_player_points(upcoming_raw, opponent_id),
             )["projected_points"]
